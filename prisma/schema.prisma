@@ -1,0 +1,222 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+enum MembershipRole {
+  OWNER
+  MEMBER
+}
+
+enum Unit {
+  COUNT
+  G
+  KG
+  OZ
+  LB
+  ML
+  L
+}
+
+enum TransactionType {
+  RESTOCK
+  CONSUME
+  ADJUST
+}
+
+enum ShoppingListItemStatus {
+  OPEN
+  PURCHASED
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  name         String?
+  passwordHash String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  memberships Membership[]
+  sessions    Session[]
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  token     String   @unique
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+  expiresAt DateTime
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model Organization {
+  id        String   @id @default(cuid())
+  name      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  memberships    Membership[]
+  locations      Location[]
+  items          Item[]
+  shoppingLists  ShoppingList[]
+  shoppingListItems ShoppingListItem[]
+  inventoryBatches InventoryBatch[]
+  transactions  Transaction[]
+  parLevels     ParLevel[]
+  invites       Invite[]
+}
+
+model Membership {
+  id             String         @id @default(cuid())
+  userId         String
+  organizationId String
+  role           MembershipRole
+  createdAt      DateTime       @default(now())
+
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, organizationId])
+  @@index([organizationId])
+}
+
+model Invite {
+  id             String   @id @default(cuid())
+  organizationId String
+  email          String
+  token          String   @unique
+  createdAt      DateTime @default(now())
+  expiresAt      DateTime
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+  @@index([email])
+}
+
+model Location {
+  id             String   @id @default(cuid())
+  organizationId String
+  name           String
+  createdAt      DateTime @default(now())
+
+  organization Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  inventory     InventoryBatch[]
+  parLevels     ParLevel[]
+
+  @@unique([organizationId, name])
+  @@index([organizationId])
+}
+
+model Item {
+  id                  String   @id @default(cuid())
+  organizationId      String
+  name                String
+  category            String?
+  defaultUnit         Unit
+  defaultShelfLifeDays Int?
+  createdAt           DateTime @default(now())
+
+  organization Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  batches      InventoryBatch[]
+  parLevels    ParLevel[]
+  shoppingListItems ShoppingListItem[]
+
+  @@unique([organizationId, name])
+  @@index([organizationId])
+}
+
+model InventoryBatch {
+  id             String   @id @default(cuid())
+  organizationId String
+  itemId         String
+  locationId     String
+  quantity       Float
+  unit           Unit
+  purchaseDate   DateTime?
+  expiryDate     DateTime?
+  note           String?
+  createdAt      DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  item         Item         @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  location     Location     @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  transactions Transaction[]
+
+  @@index([organizationId])
+  @@index([itemId])
+  @@index([locationId])
+  @@index([expiryDate])
+}
+
+model Transaction {
+  id             String          @id @default(cuid())
+  organizationId String
+  batchId        String
+  type           TransactionType
+  quantityDelta  Float
+  createdAt      DateTime        @default(now())
+  createdById    String?
+
+  organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  batch         InventoryBatch @relation(fields: [batchId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+  @@index([batchId])
+  @@index([createdAt])
+}
+
+model ParLevel {
+  id             String   @id @default(cuid())
+  organizationId String
+  itemId         String
+  locationId     String
+  minQuantity    Float
+  unit           Unit
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  item         Item         @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  location     Location     @relation(fields: [locationId], references: [id], onDelete: Cascade)
+
+  @@unique([itemId, locationId])
+  @@index([organizationId])
+}
+
+model ShoppingList {
+  id             String   @id @default(cuid())
+  organizationId String
+  name           String
+  createdAt      DateTime @default(now())
+
+  organization Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  items        ShoppingListItem[]
+
+  @@index([organizationId])
+}
+
+model ShoppingListItem {
+  id             String                 @id @default(cuid())
+  shoppingListId String
+  organizationId String
+  itemId         String
+  quantity       Float
+  unit           Unit
+  status         ShoppingListItemStatus @default(OPEN)
+  createdAt      DateTime               @default(now())
+
+  shoppingList ShoppingList @relation(fields: [shoppingListId], references: [id], onDelete: Cascade)
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  item         Item         @relation(fields: [itemId], references: [id], onDelete: Cascade)
+
+  @@index([shoppingListId])
+  @@index([organizationId])
+  @@index([itemId])
+}
